@@ -4,7 +4,7 @@ export const SCENARIO_2: ScenarioConfig = {
   id: 'scenario-2',
   name: 'Sector 2: Harbor Detour (Unseen Transfer)',
   description:
-    'A new 5-junction city layout with an active construction closure on R6 and shifted capacities. All hints are disabled—diagnose the hidden downstream bottleneck from the network structure alone.',
+    'A new 5-junction city layout with an active construction closure on R6 and shifted capacities. All hints are disabled. Diagnose the hidden downstream bottleneck from the network structure alone.',
   hintsEnabled: false,
   totalTicks: 40,
   seed: 20261229,

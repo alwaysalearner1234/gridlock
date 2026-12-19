@@ -579,7 +579,7 @@ export default function App() {
               </span>
             </div>
             <h1 className="text-xl font-semibold text-slate-900 text-balance">
-              Find the flaw in the AI&apos;s traffic plan—and prove your correction transfers to a new city.
+              Find the flaw in the AI&apos;s traffic plan and prove your correction transfers to a new city.
             </h1>
             <p className="text-sm text-slate-600">
               <span className="font-semibold text-slate-800">

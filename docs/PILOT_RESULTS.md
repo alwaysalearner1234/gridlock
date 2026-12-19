@@ -1,4 +1,4 @@
-# GRIDLOCK — Pilot Evaluation Framework & Results Template
+# GRIDLOCK: Pilot Evaluation Framework & Results Template
 
 ## Evaluation Design Principles
 

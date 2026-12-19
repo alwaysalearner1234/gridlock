@@ -1,6 +1,6 @@
 {
   "name": "GRIDLOCK",
-  "description": "Find the flaw in the AI's traffic plan—and prove your correction transfers to a new city.",
+  "description": "Find the flaw in the AI's traffic plan and prove your correction transfers to a new city.",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }
