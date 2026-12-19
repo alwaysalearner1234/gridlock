@@ -10,11 +10,15 @@ Built for **ConstructEd 2026**.
 
 ## The Problem
 
-Traffic is a common way to teach systems thinking, but most traffic simulations let students drag sliders until the numbers look better. That teaches trial and error, not understanding. A student can "fix" a network without ever learning why it failed.
+Students can recite traffic rules of thumb, like "give the busiest road more green time," without understanding why those rules fail in a connected network. Most traffic simulations make this worse: students drag sliders until the numbers look better, which teaches trial and error, not understanding. A student can "fix" a network without ever learning why it failed.
 
-GRIDLOCK targets one specific misconception: that congestion is simply wherever the cars are piling up. In a real network the visible jam is often a symptom. A narrow downstream link saturates, its queue backs up through the junction behind it, and the blockage spreads upstream. Fixing the visible jam does nothing, and the cause sits somewhere else. Students need to learn to reason about **capacity, queues, and spillback as a causal chain**, and to show that the reasoning holds in a city they have never seen.
+**The traffic science.** Optimizing a signal in isolation can aggravate congestion across the network (Luo & Ding, 2026), and decentralized controllers can settle into locally myopic policies that hurt whole-network performance (Zhu et al., 2026). The mechanism is queue spillback: when a downstream link blocks departures, the upstream signal discharges below saturation flow (Geroliminis & Skabardonis, 2011). Spillovers are both a result of oversaturation and a cause of further queuing, and can raise travel delay on short links by 50-100% (Geroliminis & Skabardonis, 2011).
 
-<!-- TODO: add a citation or observed evidence for the "visible jam is a symptom" claim (e.g. TRB/textbook traffic-flow reference, or a note from pilot observation). Reviewers prefer sourced claims over assertions. -->
+**The learning gap.** Science-education research finds that learners often reason in open-loop, one-way causal chains, with explanations that lack time horizons and delays (Sweeney & Sterman, 2007). Students struggle most with the difference between direct and indirect effects (Mambrey et al., 2020), and in one study only 17% described phenomena as arising from multiple interactions, even when asked directly (Stephens et al., 2022). Spillback is an indirect, delayed effect: the cause (a narrow downstream link) sits away from the symptom (a jammed upstream junction).
+
+**Our hypothesis.** We have not found a study showing that students over-optimize single junctions for the same reason. We treat that link as a hypothesis, motivated by the two literatures above. The pilot tests it by logging whether students flag the downstream link or the visibly jammed one.
+
+GRIDLOCK asks students to reason about **capacity, queues, and spillback as a causal chain**, and to show that the reasoning holds in a city they have never seen.
 
 ## What It Is
 
@@ -30,11 +34,13 @@ GRIDLOCK is a deterministic, client-side educational traffic simulation built ar
 ## Why It Is Designed This Way
 
 - **Predict before run.** Committing to a bottleneck and a mechanism first means the simulation tests a hypothesis instead of rewarding guessing.
+- **Mechanism choice, not just a click.** Scaffolding causal mechanisms improved systems-thinking performance in prior work (Khajeloo & Siegel, 2022), so the Predict step asks students to commit to a mechanism as well as a road. Questions about distal relationships between non-adjacent variables were the most productive at surfacing causal reasoning (Stephens et al., 2022), which is the relationship between the bottleneck and the jam behind it.
 - **A strict definition of "solved."** A plan only counts when it has zero spillback events, lower average delay than the baseline, at least the baseline's throughput, and a faster emergency vehicle transit. Partial fixes and random slider tuning are rejected, and the test suite checks both.
 - **Matched-seed comparison.** The student's plan and the AI Baseline face exactly the same demand, so any difference is caused by the signal plan and not by luck.
 - **Transfer, not repetition.** Scenario 2 changes the topology, closes a road, moves the bottleneck, and removes all hints. A student who memorized "fix R2" fails. A student who understood the mechanism passes.
 - **An honest baseline.** The AI is labeled a teaching baseline, not an optimizer. The point is for students to question an AI's plan, not defer to it.
 - **Determinism.** The same seed and splits always give identical results (verified by Vitest), so results are reproducible and comparable across students.
+- **Spillback is modeled explicitly.** Link queue models treat each link as a queue with demand and supply, capturing spillback and interactions among links, while models that ignore junction interactions cannot capture spillback at all (Jin, 2021). The engine follows this approach in simplified form.
 
 ## Features
 
@@ -66,6 +72,8 @@ GRIDLOCK separates **learning outcomes** from **system outcomes** so that slider
 - Unseen transfer result on Scenario 2 (`transferPassed`)
 - Attempt number (`attempt`)
 
+**Coding the explanation text.** Student explanations in `explanationText` are coded using the causal-reasoning levels from systems-thinking studies: descriptive, relational, linear causal, and multicomponent (Szozda et al., 2023). Prior work found mostly descriptive-to-linear reasoning and no multicomponent reasoning in baseline maps, so the share of explanations that name the full chain (narrow link, then queue, then spillback, then upstream blockage) is a meaningful pilot measure.
+
 **System outcomes** (matched seed, 40 ticks): spillback events, average delay, total throughput, and emergency transit time.
 
 Reference benchmarks from the deterministic engine:
@@ -84,6 +92,7 @@ Reference benchmarks from the deterministic engine:
 - The model is a discrete-time macroscopic queue model with fixed link lengths and a one-tick minimum traversal. It does not model continuous car-following.
 - Signal splits represent steady phase allocation, not actuated loop detectors.
 - Two scenarios are a small sample of network shapes. Transfer to a third topology is not yet tested.
+- Link-based flow models that assume homogeneous states within a link underrepresent spillback because they miss turn-level queue changes (Wei et al., 2024). GRIDLOCK's macroscopic model shares this simplification: no turn-level queues, and a one-tick minimum traversal.
 
 <!-- TODO (optional): if time permits before submission, add a third transfer scenario to strengthen the generalization claim. Largest remaining feature lift. -->
 - Logs live in browser local storage and are exported manually, which protects privacy but means a cleared browser loses the data.
@@ -122,3 +131,16 @@ npm run build
 - `src/App.tsx`: session state, saved progress, scenario restart, and the New student reset
 - `docs/PILOT_RESULTS.md`: pilot protocol, reference benchmarks, and limitations
 - `docs/map-preview.png`: screenshot used in this README
+
+## References
+
+- Geroliminis, N., & Skabardonis, A. (2011). Identification and analysis of queue spillovers in city street networks. *IEEE Transactions on Intelligent Transportation Systems, 12*, 1107-1115. https://doi.org/10.1109/tits.2011.2141991
+- Jin, W. (2021). A link queue model of network traffic flow. *Transportation Science, 55*, 436-455. https://doi.org/10.1287/trsc.2020.1012
+- Khajeloo, M., & Siegel, M. A. (2022). Concept map as a tool to assess and enhance students' system thinking skills. *Instructional Science, 50*, 571-597. https://doi.org/10.1007/s11251-022-09586-5
+- Luo, P., & Ding, X. (2026). C-MAPPO-TSC: A collaborative multi-agent reinforcement learning framework for urban traffic signal control and congestion mitigation. *Fundamental Scientific Reports in Multidisciplinary Areas, 2*, 170-181. https://doi.org/10.66238/fsrma103
+- Mambrey, S., Timm, J., Landskron, J. J., & Schmiemann, P. (2020). The impact of system specifics on systems thinking. *Journal of Research in Science Teaching, 57*, 1632-1651. https://doi.org/10.1002/tea.21649
+- Stephens, A. L., Roderick, S., Shin, N., & Damelin, D. (2022). Students do not always mean what we think they mean: A questioning strategy to elicit the reasoning behind unexpected causal patterns in student system models. *International Journal of Science and Mathematics Education, 21*, 1591-1614. https://doi.org/10.1007/s10763-022-10308-z
+- Sweeney, L. B., & Sterman, J. D. (2007). Thinking about systems: Student and teacher conceptions of natural and social systems. *System Dynamics Review, 23*, 285-311. https://doi.org/10.1002/sdr.366
+- Szozda, A., Mahaffy, P. G., & Flynn, A. B. (2023). Identifying chemistry students' baseline systems thinking skills when constructing system maps for a topic on climate change. *Journal of Chemical Education, 100*, 1763-1776. https://doi.org/10.1021/acs.jchemed.2c00955
+- Wei, L., Waller, S. T., Mei, Y., Chen, P., Wang, Y., & Wang, M. (2024). A link-based flow model with turn-level queue transmission and time-varying free-flow speed for urban road networks. *Transportation Research Part C: Emerging Technologies, 170*, 104937. https://doi.org/10.1016/j.trc.2024.104937
+- Zhu, Y., Wen, H., Min, G., & Luo, M. (2026). HALO: Hierarchical reinforcement learning for large-scale adaptive traffic signal control. *Proceedings of the ACM Web Conference (WWW)*, 5368-5379. https://doi.org/10.1145/3774904.3792352
