@@ -1,0 +1,23 @@
+# Auto-detect text files and normalize line endings to LF in the repo.
+* text=auto
+
+# Shell scripts must always use LF, even on Windows checkouts.
+*.sh text eol=lf
+
+# Windows batch scripts must keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files — never normalize.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.zip binary
+*.pdf binary
