@@ -8,6 +8,7 @@ interface CityMapProps {
   onSelectRoad: (edgeId: string) => void;
   viewMode: 'student' | 'baseline';
   isPredictionPhase: boolean;
+  isPlaying?: boolean;
 }
 
 function getEdgeStatus(edge: RoadEdge, isClosed: boolean) {
@@ -48,6 +49,95 @@ function getEdgeStatus(edge: RoadEdge, isClosed: boolean) {
   };
 }
 
+// Cars are a picture of each road's queue, not individually simulated
+// vehicles: a road fills with cars in proportion to its queue limit.
+const CAR_LENGTH = 15;
+const CAR_WIDTH = 8.5;
+const CAR_PITCH = 19;
+const STOP_GAP = 12;
+
+const CAR_SHADES: Record<'nominal' | 'high' | 'blocked', string[]> = {
+  nominal: ['#0284C7', '#0369A1', '#38BDF8'],
+  high: ['#D97706', '#B45309', '#F59E0B'],
+  blocked: ['#DC2626', '#B91C1C', '#EF4444'],
+};
+
+// Stable per-road number so each car keeps the same shade on every render.
+function hashId(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i += 1) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+interface CarRowProps {
+  idPrefix: string;
+  // Where the lead car stops and the direction of travel.
+  stopX: number;
+  stopY: number;
+  ux: number;
+  uy: number;
+  roadLength: number;
+  count: number;
+  tone: 'nominal' | 'high' | 'blocked';
+}
+
+const CarRow: React.FC<CarRowProps> = ({
+  idPrefix,
+  stopX,
+  stopY,
+  ux,
+  uy,
+  roadLength,
+  count,
+  tone,
+}) => {
+  const angle = (Math.atan2(uy, ux) * 180) / Math.PI;
+  const seed = hashId(idPrefix);
+  const shades = CAR_SHADES[tone];
+  const cars: React.ReactNode[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const d = STOP_GAP + CAR_LENGTH / 2 + i * CAR_PITCH;
+    if (d + CAR_LENGTH / 2 > roadLength) break;
+    const cx = stopX - ux * d;
+    const cy = stopY - uy * d;
+    cars.push(
+      <g
+        key={`${idPrefix}-car-${i}`}
+        className="car-enter"
+        transform={`translate(${cx}, ${cy}) rotate(${angle})`}
+      >
+        <rect
+          x={-CAR_LENGTH / 2}
+          y={-CAR_WIDTH / 2}
+          width={CAR_LENGTH}
+          height={CAR_WIDTH}
+          rx="3"
+          fill={shades[(seed + i) % shades.length]}
+          stroke="#FFFFFF"
+          strokeWidth="1"
+        />
+        <rect
+          x="1.4"
+          y={-CAR_WIDTH / 2 + 1.6}
+          width="3.6"
+          height={CAR_WIDTH - 3.2}
+          rx="1.2"
+          fill="#FFFFFF"
+          fillOpacity="0.6"
+        />
+      </g>,
+    );
+  }
+  return <g aria-hidden="true">{cars}</g>;
+};
+
+function maxCarSlots(roadLength: number): number {
+  return Math.max(
+    0,
+    Math.floor((roadLength - STOP_GAP - 4) / CAR_PITCH),
+  );
+}
+
 export const CityMap: React.FC<CityMapProps> = ({
   scenario,
   snapshot,
@@ -55,6 +145,7 @@ export const CityMap: React.FC<CityMapProps> = ({
   onSelectRoad,
   viewMode,
   isPredictionPhase,
+  isPlaying = false,
 }) => {
   const coordMap = new Map<string, { x: number; y: number; label: string }>();
   for (const j of scenario.junctions) {
@@ -91,18 +182,21 @@ export const CityMap: React.FC<CityMapProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-4 text-xs text-slate-600">
+        <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-sky-600 inline-block" />
-            <span>Nominal</span>
+            <span className="w-3 h-2 rounded-[3px] bg-sky-600 inline-block" />
+            <span>Flowing</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-amber-600 inline-block" />
-            <span>&ge;60% High</span>
+            <span className="w-3 h-2 rounded-[3px] bg-amber-600 inline-block" />
+            <span>Queue at 60% or more</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-red-600 inline-block" />
-            <span>Blocked (Spillback)</span>
+            <span className="w-3 h-2 rounded-[3px] bg-red-600 inline-block" />
+            <span>Blocked (spillback)</span>
+          </span>
+          <span className="text-slate-500">
+            A road full of cars is at its queue limit.
           </span>
         </div>
       </div>
@@ -133,8 +227,9 @@ export const CityMap: React.FC<CityMapProps> = ({
               viewBox="0 0 10 10"
               refX="8"
               refY="5"
-              markerWidth="5.5"
-              markerHeight="5.5"
+              markerWidth="9"
+              markerHeight="9"
+              markerUnits="userSpaceOnUse"
               orient="auto-start-reverse"
             >
               <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#0284C7" />
@@ -144,8 +239,9 @@ export const CityMap: React.FC<CityMapProps> = ({
               viewBox="0 0 10 10"
               refX="8"
               refY="5"
-              markerWidth="5.5"
-              markerHeight="5.5"
+              markerWidth="9"
+              markerHeight="9"
+              markerUnits="userSpaceOnUse"
               orient="auto-start-reverse"
             >
               <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#D97706" />
@@ -155,8 +251,9 @@ export const CityMap: React.FC<CityMapProps> = ({
               viewBox="0 0 10 10"
               refX="8"
               refY="5"
-              markerWidth="5.5"
-              markerHeight="5.5"
+              markerWidth="9"
+              markerHeight="9"
+              markerUnits="userSpaceOnUse"
               orient="auto-start-reverse"
             >
               <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#DC2626" />
@@ -166,8 +263,9 @@ export const CityMap: React.FC<CityMapProps> = ({
               viewBox="0 0 10 10"
               refX="8"
               refY="5"
-              markerWidth="5"
-              markerHeight="5"
+              markerWidth="9"
+              markerHeight="9"
+              markerUnits="userSpaceOnUse"
               orient="auto-start-reverse"
             >
               <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#94A3B8" />
@@ -192,6 +290,11 @@ export const CityMap: React.FC<CityMapProps> = ({
             const x2 = toC.x - ux * 26;
             const y2 = toC.y - uy * 26;
             const q = entryQueues[src.id] ?? 0;
+            const feederLength = Math.hypot(x2 - x1, y2 - y1);
+            const feederCars = Math.min(
+              maxCarSlots(feederLength),
+              Math.ceil(q / 2),
+            );
 
             return (
               <g key={src.id}>
@@ -200,19 +303,40 @@ export const CityMap: React.FC<CityMapProps> = ({
                   y1={y1}
                   x2={x2}
                   y2={y2}
-                  stroke={q > 12 ? '#D97706' : '#64748B'}
-                  strokeWidth="3"
-                  strokeDasharray="6 4"
+                  stroke="#E2E8F0"
+                  strokeWidth="20"
+                  strokeLinecap="round"
+                />
+                <line
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke={q > 12 ? '#D97706' : '#94A3B8'}
+                  strokeWidth="1.4"
+                  strokeDasharray="5 7"
+                  strokeLinecap="round"
                   markerEnd={q > 12 ? 'url(#arrow-high)' : 'url(#arrow-closed)'}
+                  className={isPlaying ? 'lane-flow' : undefined}
+                />
+                <CarRow
+                  idPrefix={`feeder-${src.id}`}
+                  stopX={x2}
+                  stopY={y2}
+                  ux={ux}
+                  uy={uy}
+                  roadLength={feederLength}
+                  count={feederCars}
+                  tone={q > 12 ? 'high' : 'nominal'}
                 />
                 {q > 0 && (
-                  <g transform={`translate(${(x1 + x2) / 2}, ${(y1 + y2) / 2 - 14})`}>
+                  <g transform={`translate(${(x1 + x2) / 2}, ${(y1 + y2) / 2 - 26})`}>
                     <rect
                       x="-26"
                       y="-9"
                       width="52"
                       height="18"
-                      rx="4"
+                      rx="9"
                       fill={q > 12 ? '#FEF3C7' : '#F1F5F9'}
                       stroke={q > 12 ? '#D97706' : '#CBD5E1'}
                       strokeWidth="1"
@@ -240,6 +364,7 @@ export const CityMap: React.FC<CityMapProps> = ({
             const isClosed = closedSet.has(edge.id) || edge.capacityPerTick <= 0;
             const status = getEdgeStatus(edge, isClosed);
             const isSelected = selectedRoadId === edge.id;
+            const isBlockedRoad = status.badgeText === 'BLOCKED';
 
             const dx = toC.x - fromC.x;
             const dy = toC.y - fromC.y;
@@ -253,6 +378,7 @@ export const CityMap: React.FC<CityMapProps> = ({
             const y1 = fromC.y + uy * padStart;
             const x2 = toC.x - ux * padEnd;
             const y2 = toC.y - uy * padEnd;
+            const roadLength = Math.hypot(x2 - x1, y2 - y1);
 
             const midX = (x1 + x2) / 2;
             const midY = (y1 + y2) / 2;
@@ -260,17 +386,31 @@ export const CityMap: React.FC<CityMapProps> = ({
             // Offset label perpendicular to road so horizontal/vertical/diagonal edges stay crisp
             const nx = -uy;
             const ny = ux;
-            const labelOffset = edge.id === 'R4' ? -24 : 26;
+            const labelDistance = isSelected ? 40 : 30;
+            const labelOffset = edge.id === 'R4' ? -labelDistance + 2 : labelDistance;
             const boxX = midX + nx * labelOffset;
             const boxY = midY + ny * labelOffset;
 
             const markerId = isClosed
               ? 'url(#arrow-closed)'
-              : status.badgeText === 'BLOCKED'
+              : isBlockedRoad
                 ? 'url(#arrow-blocked)'
                 : status.badgeText === 'HIGH'
                   ? 'url(#arrow-high)'
                   : 'url(#arrow-nominal)';
+
+            const tone: 'nominal' | 'high' | 'blocked' = isBlockedRoad
+              ? 'blocked'
+              : status.badgeText === 'HIGH'
+                ? 'high'
+                : 'nominal';
+
+            const slots = maxCarSlots(roadLength);
+            const carCount = isClosed || edge.currentQueue <= 0
+              ? 0
+              : status.ratio >= 1
+                ? slots
+                : Math.min(slots, Math.max(1, Math.round(status.ratio * slots)));
 
             const barWidth = 54;
             const fillWidth = Math.round(barWidth * status.ratio);
@@ -297,7 +437,7 @@ export const CityMap: React.FC<CityMapProps> = ({
                   x2={x2}
                   y2={y2}
                   stroke="transparent"
-                  strokeWidth="28"
+                  strokeWidth="32"
                 />
 
                 {/* Selection halo */}
@@ -308,44 +448,73 @@ export const CityMap: React.FC<CityMapProps> = ({
                     x2={x2}
                     y2={y2}
                     stroke="#0F172A"
-                    strokeWidth="12"
+                    strokeWidth="30"
                     strokeLinecap="round"
-                    strokeOpacity="0.18"
+                    strokeOpacity="0.16"
                   />
                 )}
 
-                {/* Road base casing */}
+                {/* Status tint under the road surface */}
+                {!isClosed && (
+                  <line
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    stroke={status.stroke}
+                    strokeWidth="25"
+                    strokeLinecap="round"
+                    strokeOpacity="0.22"
+                  />
+                )}
+
+                {/* Road surface */}
                 <line
                   x1={x1}
                   y1={y1}
                   x2={x2}
                   y2={y2}
                   stroke={isClosed ? '#CBD5E1' : '#E2E8F0'}
-                  strokeWidth="10"
+                  strokeWidth="20"
                   strokeLinecap="round"
                 />
 
-                {/* Active road flow line */}
+                {/* Lane line: drifts along the road while playing, still when jammed */}
                 <line
                   x1={x1}
                   y1={y1}
                   x2={x2}
                   y2={y2}
-                  stroke={status.stroke}
-                  strokeWidth={isSelected ? '5.5' : '4'}
-                  strokeDasharray={isClosed ? '6 6' : undefined}
+                  stroke={isClosed ? '#94A3B8' : '#FFFFFF'}
+                  strokeWidth="1.4"
+                  strokeDasharray={isClosed ? '6 6' : '5 7'}
                   strokeLinecap="round"
                   markerEnd={markerId}
+                  className={isPlaying && !isClosed && !isBlockedRoad ? 'lane-flow' : undefined}
                 />
 
+                {/* Cars fill the road back from the stop line in proportion to its queue limit */}
+                {carCount > 0 && (
+                  <CarRow
+                    idPrefix={edge.id}
+                    stopX={x2}
+                    stopY={y2}
+                    ux={ux}
+                    uy={uy}
+                    roadLength={roadLength}
+                    count={carCount}
+                    tone={tone}
+                  />
+                )}
+
                 {/* Spillback physical block bar near upstream entrance */}
-                {status.badgeText === 'BLOCKED' && (
-                  <g transform={`translate(${x1 + ux * 10}, ${y1 + uy * 10})`}>
+                {isBlockedRoad && (
+                  <g transform={`translate(${x1 + ux * 5}, ${y1 + uy * 5})`}>
                     <line
-                      x1={-nx * 10}
-                      y1={-ny * 10}
-                      x2={nx * 10}
-                      y2={ny * 10}
+                      x1={-nx * 14}
+                      y1={-ny * 14}
+                      x2={nx * 14}
+                      y2={ny * 14}
                       stroke="#DC2626"
                       strokeWidth="4"
                       strokeLinecap="round"
@@ -353,99 +522,115 @@ export const CityMap: React.FC<CityMapProps> = ({
                   </g>
                 )}
 
-                {/* Road ID & Live Queue Bar Card */}
+                {/* Road label: compact pill, full card only for the selected road */}
                 <g transform={`translate(${boxX}, ${boxY})`}>
-                  <rect
-                    x="-40"
-                    y="-22"
-                    width="80"
-                    height="44"
-                    rx="6"
-                    fill="#FFFFFF"
-                    stroke={isSelected ? '#0F172A' : status.stroke}
-                    strokeWidth={isSelected ? '2' : '1.2'}
-                  />
-                  <text
-                    x="-33"
-                    y="-7"
-                    className="font-mono text-[11px] font-semibold"
-                    fill="#0F172A"
-                  >
-                    {edge.id}
-                  </text>
-                  <text
-                    x="33"
-                    y="-7"
-                    textAnchor="end"
-                    className="font-mono text-[10px] font-semibold"
-                    fill={status.textColor}
-                  >
-                    {isClosed ? 'CLOSED' : `${edge.capacityPerTick}/t`}
-                  </text>
-
-                  {!isClosed ? (
+                  {isSelected ? (
                     <>
                       <rect
-                        x="-33"
-                        y="0"
-                        width={barWidth}
-                        height="6"
-                        rx="3"
-                        fill="#E2E8F0"
-                      />
-                      <rect
-                        x="-33"
-                        y="0"
-                        width={fillWidth}
-                        height="6"
-                        rx="3"
-                        fill={status.stroke}
+                        x="-40"
+                        y="-22"
+                        width="80"
+                        height="44"
+                        rx="6"
+                        fill="#FFFFFF"
+                        stroke="#0F172A"
+                        strokeWidth="2"
                       />
                       <text
                         x="-33"
-                        y="16"
-                        className="font-mono text-[9.5px]"
-                        fill="#475569"
+                        y="-7"
+                        className="font-mono text-[11px] font-semibold"
+                        fill="#0F172A"
                       >
-                        Q {edge.currentQueue}/{edge.maxQueue}
+                        {edge.id}
                       </text>
                       <text
                         x="33"
-                        y="16"
+                        y="-7"
                         textAnchor="end"
-                        className="font-mono text-[9px] font-semibold"
+                        className="font-mono text-[10px] font-semibold"
                         fill={status.textColor}
                       >
-                        {status.badgeText === 'BLOCKED'
-                          ? 'BLK'
-                          : status.badgeText === 'HIGH'
-                            ? 'HIGH'
-                            : 'OK'}
+                        {isClosed ? 'CLOSED' : `${edge.capacityPerTick}/t`}
                       </text>
+
+                      {!isClosed ? (
+                        <>
+                          <rect x="-33" y="0" width={barWidth} height="6" rx="3" fill="#E2E8F0" />
+                          <rect
+                            x="-33"
+                            y="0"
+                            width={fillWidth}
+                            height="6"
+                            rx="3"
+                            fill={status.stroke}
+                          />
+                          <text
+                            x="-33"
+                            y="16"
+                            className="font-mono text-[9.5px]"
+                            fill="#475569"
+                          >
+                            Q {edge.currentQueue}/{edge.maxQueue}
+                          </text>
+                          <text
+                            x="33"
+                            y="16"
+                            textAnchor="end"
+                            className="font-mono text-[9px] font-semibold"
+                            fill={status.textColor}
+                          >
+                            {isBlockedRoad ? 'BLK' : status.badgeText === 'HIGH' ? 'HIGH' : 'OK'}
+                          </text>
+                        </>
+                      ) : (
+                        <text
+                          x="0"
+                          y="12"
+                          textAnchor="middle"
+                          className="font-mono text-[9.5px] font-medium"
+                          fill="#64748B"
+                        >
+                          0/tick · Detour
+                        </text>
+                      )}
                     </>
                   ) : (
-                    <text
-                      x="0"
-                      y="12"
-                      textAnchor="middle"
-                      className="font-mono text-[9.5px] font-medium"
-                      fill="#64748B"
-                    >
-                      0/tick · Detour
-                    </text>
+                    <>
+                      <rect
+                        x="-31"
+                        y="-10"
+                        width="62"
+                        height="20"
+                        rx="10"
+                        fill="#FFFFFF"
+                        stroke={status.stroke}
+                        strokeWidth="1.2"
+                      />
+                      <text
+                        x="-22"
+                        dy="3.5"
+                        className="font-mono text-[10.5px] font-semibold"
+                        fill="#0F172A"
+                      >
+                        {edge.id}
+                      </text>
+                      <text
+                        x="24"
+                        dy="3.5"
+                        textAnchor="end"
+                        className="font-mono text-[9.5px] font-semibold"
+                        fill={status.textColor}
+                      >
+                        {isClosed ? 'shut' : `${edge.capacityPerTick}/t`}
+                      </text>
+                    </>
                   )}
 
                   {/* Only show subtle bottleneck badge when hintsEnabled AND already past prediction */}
                   {scenario.hintsEnabled && !isPredictionPhase && edge.isBottleneck && (
-                    <g transform="translate(0, -29)">
-                      <rect
-                        x="-34"
-                        y="-7"
-                        width="68"
-                        height="14"
-                        rx="3"
-                        fill="#0F172A"
-                      />
+                    <g transform={`translate(0, ${isSelected ? -29 : -17})`}>
+                      <rect x="-34" y="-7" width="68" height="14" rx="3" fill="#0F172A" />
                       <text
                         textAnchor="middle"
                         dy="3"
@@ -533,6 +718,9 @@ export const CityMap: React.FC<CityMapProps> = ({
             <g
               transform={`translate(${snapshot.emergencyPosition.x}, ${snapshot.emergencyPosition.y})`}
             >
+              {isPlaying && snapshot.emergencyPosition.status === 'in_transit' && (
+                <circle r="16" fill="none" stroke="#DC2626" strokeWidth="2" className="ems-pulse" />
+              )}
               <rect
                 x="-15"
                 y="-15"

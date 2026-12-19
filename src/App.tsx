@@ -672,6 +672,7 @@ export default function App() {
               onSelectRoad={handleSelectRoadOnMap}
               viewMode={viewMode}
               isPredictionPhase={!activeState.prediction}
+              isPlaying={isPlaying}
             />
 
             {/* Playback Controls */}
