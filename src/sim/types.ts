@@ -97,6 +97,8 @@ export interface PilotLogEntry {
   studentMetrics: SimMetrics;
   baselineMetrics: SimMetrics;
   transferPassed: boolean;
+  /** 1-based attempt number for this session + scenario (absent in older logs). */
+  attempt?: number;
   timestamp: string;
 }
 

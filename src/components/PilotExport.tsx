@@ -22,6 +22,7 @@ export function buildPilotCsv(logs: PilotLogEntry[]): string {
     'sessionId',
     'timestamp',
     'scenarioId',
+    'attempt',
     'predictedBottleneck',
     'predictionCorrect',
     'mechanismChoice',
@@ -42,6 +43,7 @@ export function buildPilotCsv(logs: PilotLogEntry[]): string {
       entry.sessionId,
       entry.timestamp,
       entry.scenarioId,
+      entry.attempt ?? 1,
       entry.predictedBottleneck,
       entry.predictionCorrect,
       entry.mechanismChoice,
@@ -164,6 +166,7 @@ export const PilotExport: React.FC<PilotExportProps> = ({
                     <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                       <tr>
                         <th className="py-2.5 px-3">Scenario</th>
+                        <th className="py-2.5 px-3">Attempt</th>
                         <th className="py-2.5 px-3">Predicted Road</th>
                         <th className="py-2.5 px-3">Prediction</th>
                         <th className="py-2.5 px-3">Mechanism</th>
@@ -176,6 +179,9 @@ export const PilotExport: React.FC<PilotExportProps> = ({
                         <tr key={`${entry.sessionId}-${entry.scenarioId}-${idx}`}>
                           <td className="py-2.5 px-3 font-mono text-slate-900 whitespace-nowrap">
                             {entry.scenarioId}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-slate-900">
+                            {entry.attempt ?? 1}
                           </td>
                           <td className="py-2.5 px-3 font-mono text-slate-900">
                             {entry.predictedBottleneck}

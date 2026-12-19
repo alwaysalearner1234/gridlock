@@ -29,31 +29,6 @@ GRIDLOCK separates **Learning Outcomes** from **System Outcomes** so educators a
 
 ---
 
-## Empirical Pilot Results
-
-**Cohort:** 1 participant × repeated sessions (`sess_mxuo4rw9`), 11 logged runs. 6 Sector 1 completions + 5 Sector 2 transfers, collected 2026-12-19. Raw export: `pilot-data/pilot-logs.json` (same schema as the app's Pilot Log JSON export). This section should be updated when additional peer exports are merged.
-
-### Headline Metrics
-
-| Metric | Sector 1 (n=6) | Sector 2 (n=5) |
-| --- | ---: | ---: |
-| Pre-run bottleneck accuracy | 100% (6/6) | 100% (5/5) |
-| Zero-spillback solves | 6/6 (100%) | 5/5 (100%) |
-| Transfer passes | — | 5/5 (100%) |
-| Mean avg delay (student) | 4.23 t | 2.98 t |
-| Mean throughput (student) | 350 veh | 365 veh |
-| Mean EMS transit (student) | 4 t | 4 t |
-
-Baseline references for comparison: Sector 1 AI baseline = 13.65 t delay / 154 throughput / 8 t EMS / 81 spillback edge-ticks; Sector 2 = 10.88 t / 209 / 7 t / 83.
-
-### Observations
-
-- **Diagnostic transfer succeeded on the unseen topology.** The participant identified the relocated bottleneck (R7, the lowest-capacity open edge with the smallest queue buffer) and applied the same fix class — meter the bottleneck's inflow + force the mandatory detour — achieving 0 spillback on all 5 Sector 2 runs.
-- **Reasoning variety across explanations.** Explanations ranged from capacity-matching ("inflow matched to R2's 4/tick capacity") to queue-buffer framing ("R2's 6-car queue maxed out") to structural-invariant framing ("looked for the smallest capacity-per-tick open edge instead of the biggest road").
-- **First-run vs. converged performance.** The earliest Sector 1 run used a partial fix (delay 7.34 vs. optimal 3.61); subsequent runs converged on the optimal split combination, consistent with a learning curve rather than first-try mastery.
-
----
-
 ## Peer Pilot Protocol (5–10 Participants)
 
 1. Have each participant complete **Sector 1** and **Sector 2** independently without verbal hints.

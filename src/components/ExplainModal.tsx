@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import type { ScenarioConfig } from '../sim/types';
 
@@ -18,6 +18,13 @@ export const ExplainModal: React.FC<ExplainModalProps> = ({
   onClose,
 }) => {
   const [text, setText] = useState(initialText);
+
+  // The modal stays mounted while closed, so re-sync the textarea each time it
+  // opens. Otherwise text typed for one scenario leaks into the next one (and
+  // survives a scenario restart).
+  useEffect(() => {
+    if (isOpen) setText(initialText);
+  }, [isOpen, initialText]);
 
   if (!isOpen) return null;
 

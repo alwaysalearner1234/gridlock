@@ -4,6 +4,7 @@ import {
   Lock,
   Pause,
   Play,
+  RotateCcw,
   SkipForward,
   Unlock,
 } from 'lucide-react';
@@ -21,6 +22,9 @@ import type { PilotLogEntry, ScenarioConfig, SimulationResult } from './sim/type
 
 const PILOT_STORAGE_KEY = 'gridlock_pilot_logs_v1';
 const SESSION_STORAGE_KEY = 'gridlock_session_id_v1';
+const PROGRESS_STORAGE_KEY = 'gridlock_progress_v1';
+
+type ScenarioKey = 'scenario-1' | 'scenario-2';
 
 interface ScenarioState {
   splits: Record<string, number>;
@@ -38,11 +42,11 @@ function getOrCreateSessionId(): string {
   try {
     const existing = localStorage.getItem(SESSION_STORAGE_KEY);
     if (existing) return existing;
-    const created = `sess_${Date.now().toString(36)}`;
+    const created = createSessionId();
     localStorage.setItem(SESSION_STORAGE_KEY, created);
     return created;
   } catch {
-    return `sess_${Date.now().toString(36)}`;
+    return createSessionId();
   }
 }
 
@@ -54,6 +58,92 @@ function loadPilotLogs(): PilotLogEntry[] {
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
+  }
+}
+
+function createSessionId(): string {
+  return `sess_${Date.now().toString(36)}`;
+}
+
+// Only the student's inputs are saved. Simulation results are deterministic
+// (fixed seed), so they are recomputed on load instead of stored.
+interface SavedScenarioState {
+  splits: Record<string, number>;
+  selectedRoadId: string | null;
+  prediction: { roadId: string; mechanismChoice: string } | null;
+  hasRun: boolean;
+  explanationText: string;
+}
+
+interface SavedProgress {
+  sessionId: string;
+  activeScenarioId: ScenarioKey;
+  scenario2Unlocked: boolean;
+  states: Record<ScenarioKey, SavedScenarioState>;
+}
+
+function restoreScenarioState(
+  scenario: ScenarioConfig,
+  saved: Partial<SavedScenarioState> | undefined,
+): ScenarioState {
+  const fresh = createInitialScenarioState(scenario);
+  if (!saved || typeof saved !== 'object') return fresh;
+
+  const splits = { ...fresh.splits };
+  if (saved.splits && typeof saved.splits === 'object') {
+    for (const key of Object.keys(splits)) {
+      const v = saved.splits[key];
+      if (typeof v === 'number' && Number.isFinite(v)) splits[key] = v;
+    }
+  }
+
+  const prediction =
+    saved.prediction &&
+    typeof saved.prediction.roadId === 'string' &&
+    typeof saved.prediction.mechanismChoice === 'string'
+      ? saved.prediction
+      : null;
+
+  // A run is meaningless without the prediction that unlocked it.
+  const hasRun = Boolean(saved.hasRun) && prediction !== null;
+
+  return {
+    splits,
+    selectedRoadId:
+      typeof saved.selectedRoadId === 'string' ? saved.selectedRoadId : null,
+    prediction,
+    hasRun,
+    studentResult: hasRun ? runSimulation(scenario, splits) : null,
+    explanationText:
+      typeof saved.explanationText === 'string' ? saved.explanationText : '',
+  };
+}
+
+function loadProgress(sessionId: string): {
+  activeScenarioId: ScenarioKey;
+  scenario2Unlocked: boolean;
+  states: Record<ScenarioKey, ScenarioState>;
+} | null {
+  try {
+    const raw = localStorage.getItem(PROGRESS_STORAGE_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as Partial<SavedProgress>;
+    // Progress belongs to one student session; ignore anything else.
+    if (!saved || saved.sessionId !== sessionId) return null;
+    const unlocked = Boolean(saved.scenario2Unlocked);
+    return {
+      activeScenarioId:
+        saved.activeScenarioId === 'scenario-2' && unlocked
+          ? 'scenario-2'
+          : 'scenario-1',
+      scenario2Unlocked: unlocked,
+      states: {
+        'scenario-1': restoreScenarioState(SCENARIO_1, saved.states?.['scenario-1']),
+        'scenario-2': restoreScenarioState(SCENARIO_2, saved.states?.['scenario-2']),
+      },
+    };
+  } catch {
+    return null;
   }
 }
 
@@ -69,26 +159,43 @@ function createInitialScenarioState(scenario: ScenarioConfig): ScenarioState {
 }
 
 export default function App() {
-  const [sessionId] = useState<string>(() => getOrCreateSessionId());
-  const [activeScenarioId, setActiveScenarioId] = useState<'scenario-1' | 'scenario-2'>(
-    'scenario-1',
-  );
-  const [scenario2Unlocked, setScenario2Unlocked] = useState<boolean>(false);
+  const [sessionId, setSessionId] = useState<string>(() => getOrCreateSessionId());
+  const [restored] = useState(() => loadProgress(getOrCreateSessionId()));
 
-  const [states, setStates] = useState<Record<'scenario-1' | 'scenario-2', ScenarioState>>({
-    'scenario-1': createInitialScenarioState(SCENARIO_1),
-    'scenario-2': createInitialScenarioState(SCENARIO_2),
-  });
+  const [activeScenarioId, setActiveScenarioId] = useState<ScenarioKey>(
+    restored?.activeScenarioId ?? 'scenario-1',
+  );
+  const [scenario2Unlocked, setScenario2Unlocked] = useState<boolean>(
+    restored?.scenario2Unlocked ?? false,
+  );
+
+  const [states, setStates] = useState<Record<ScenarioKey, ScenarioState>>(
+    () =>
+      restored?.states ?? {
+        'scenario-1': createInitialScenarioState(SCENARIO_1),
+        'scenario-2': createInitialScenarioState(SCENARIO_2),
+      },
+  );
 
   const [pilotLogs, setPilotLogs] = useState<PilotLogEntry[]>(() => loadPilotLogs());
 
-  const [viewMode, setViewMode] = useState<'student' | 'baseline'>('baseline');
-  const [playbackTick, setPlaybackTick] = useState<number>(0);
+  const restoredActive = restored?.states[restored.activeScenarioId];
+  const [viewMode, setViewMode] = useState<'student' | 'baseline'>(
+    restoredActive?.hasRun ? 'student' : 'baseline',
+  );
+  const [playbackTick, setPlaybackTick] = useState<number>(() =>
+    restoredActive?.hasRun
+      ? (restored!.activeScenarioId === 'scenario-1' ? SCENARIO_1 : SCENARIO_2)
+          .totalTicks
+      : 0,
+  );
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
 
   const [predictModalOpen, setPredictModalOpen] = useState<boolean>(false);
   const [explainModalOpen, setExplainModalOpen] = useState<boolean>(false);
   const [pilotModalOpen, setPilotModalOpen] = useState<boolean>(false);
+  const [confirmRestart, setConfirmRestart] = useState<boolean>(false);
+  const [confirmNewStudent, setConfirmNewStudent] = useState<boolean>(false);
 
   const scenario = activeScenarioId === 'scenario-1' ? SCENARIO_1 : SCENARIO_2;
   const activeState = states[activeScenarioId];
@@ -107,6 +214,31 @@ export default function App() {
       // Ignore storage quota errors cleanly
     }
   }, [pilotLogs]);
+
+  // Persist the active student's progress (inputs only; results are recomputed)
+  useEffect(() => {
+    try {
+      const pick = (st: ScenarioState): SavedScenarioState => ({
+        splits: st.splits,
+        selectedRoadId: st.selectedRoadId,
+        prediction: st.prediction,
+        hasRun: st.hasRun,
+        explanationText: st.explanationText,
+      });
+      const payload: SavedProgress = {
+        sessionId,
+        activeScenarioId,
+        scenario2Unlocked,
+        states: {
+          'scenario-1': pick(states['scenario-1']),
+          'scenario-2': pick(states['scenario-2']),
+        },
+      };
+      localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors cleanly
+    }
+  }, [sessionId, activeScenarioId, scenario2Unlocked, states]);
 
   // Playback timer
   useEffect(() => {
@@ -243,6 +375,10 @@ export default function App() {
       studentMetrics: activeState.studentResult.metrics,
       baselineMetrics: baselineResult.metrics,
       transferPassed: scenario.id === 'scenario-2' ? cmp.studentSolved : false,
+      attempt:
+        pilotLogs.filter(
+          (l) => l.sessionId === sessionId && l.scenarioId === scenario.id,
+        ).length + 1,
       timestamp: new Date().toISOString(),
     };
 
@@ -261,8 +397,51 @@ export default function App() {
     setExplainModalOpen(false);
   };
 
+  // Restart only the active scenario. Pilot log entries and the Scenario 2
+  // unlock are intentionally preserved.
+  const handleRestartScenario = () => {
+    setIsPlaying(false);
+    setStates((prev) => ({
+      ...prev,
+      [activeScenarioId]: createInitialScenarioState(scenario),
+    }));
+    setPlaybackTick(0);
+    setViewMode('baseline');
+    setPredictModalOpen(false);
+    setExplainModalOpen(false);
+    setConfirmRestart(false);
+  };
+
+  // Hand the browser to the next student: fresh session ID, all progress
+  // cleared. The pilot log is deliberately kept so the teacher's export is
+  // complete.
+  const handleNewStudent = () => {
+    const newId = createSessionId();
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, newId);
+      localStorage.removeItem(PROGRESS_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors cleanly
+    }
+    setIsPlaying(false);
+    setSessionId(newId);
+    setActiveScenarioId('scenario-1');
+    setScenario2Unlocked(false);
+    setStates({
+      'scenario-1': createInitialScenarioState(SCENARIO_1),
+      'scenario-2': createInitialScenarioState(SCENARIO_2),
+    });
+    setViewMode('baseline');
+    setPlaybackTick(0);
+    setPredictModalOpen(false);
+    setExplainModalOpen(false);
+    setConfirmRestart(false);
+    setConfirmNewStudent(false);
+  };
+
   const handleSwitchScenario = (id: 'scenario-1' | 'scenario-2') => {
     if (id === 'scenario-2' && !scenario2Unlocked) return;
+    setConfirmRestart(false);
     setIsPlaying(false);
     setActiveScenarioId(id);
     const targetState = states[id];
@@ -336,7 +515,36 @@ export default function App() {
             </button>
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-3 shrink-0">
+            {confirmNewStudent ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-600 hidden xl:inline">
+                  Clear this student&apos;s progress? The pilot log is kept.
+                </span>
+                <button
+                  type="button"
+                  onClick={handleNewStudent}
+                  className="px-3 py-2 text-xs font-semibold rounded-lg bg-amber-600 text-white hover:bg-amber-700 transition-colors whitespace-nowrap"
+                >
+                  Yes, new student
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmNewStudent(false)}
+                  className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmNewStudent(true)}
+                className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap"
+              >
+                New student
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setPilotModalOpen(true)}
@@ -381,6 +589,42 @@ export default function App() {
             </p>
           </div>
 
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 self-start lg:self-center shrink-0">
+          {activeState.prediction && (
+            <div className="flex items-center gap-2">
+              {confirmRestart ? (
+                <>
+                  <span className="text-xs text-slate-600">
+                    Clear your prediction and results for this scenario?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleRestartScenario}
+                    className="px-3 py-2 text-xs font-semibold rounded-md bg-amber-600 text-white hover:bg-amber-700 transition-colors whitespace-nowrap"
+                  >
+                    Yes, restart
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRestart(false)}
+                    className="px-3 py-2 text-xs font-semibold rounded-md border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap"
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmRestart(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Restart this scenario</span>
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Scenario Switcher Segmented Control */}
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start lg:self-center shrink-0">
             <button
@@ -413,6 +657,7 @@ export default function App() {
               )}
               <span>Scenario 2: Unseen City</span>
             </button>
+          </div>
           </div>
         </section>
 
