@@ -9,6 +9,7 @@ GRIDLOCK separates **Learning Outcomes** from **System Outcomes** so educators a
 - **Causal Mechanism Selection (`mechanismChoice`)**: Did the learner attribute congestion to downstream capacity saturation and upstream spillback rather than random arrival noise?
 - **Causal Explanation (`explanationText`)**: Learner-authored explanation of how metering the bottleneck approach and diverting upstream load prevented intersection box-blocking.
 - **Unseen Transfer (`transferPassed`)**: Binary pass/fail on Scenario 2 (`hintsEnabled: false`, closed `R6`, shifted bottleneck `R7`).
+- **Time per Step (`timeSpentMs`)**: Wall-clock milliseconds spent in each learning-loop step (diagnose, predict, intervene, explain). Used for classroom time estimates and to see where students stall; it measures elapsed time, not engaged time, so idle periods are included.
 
 ### 2. System Outcomes (Matched-Seed, 40 Ticks)
 - **Spillback Events (`spillbackEvents`)**: Edge-ticks spent in `isBlocked = true` (target: `0`).
@@ -38,6 +39,7 @@ GRIDLOCK separates **Learning Outcomes** from **System Outcomes** so educators a
    - Mean attempts before achieving `spillbackEvents === 0`
    - Unseen transfer pass rate on Sector 2 (`hintsEnabled: false`)
    - Recurring misconceptions observed in `explanationText`
+   - Total and per-step time from `timeSpentMs` (median and range across participants)
 
 ## Known Limitations
 - Discrete-time macroscopic queue model assumes fixed link lengths (1-tick minimum traversal) rather than continuous car-following dynamics.

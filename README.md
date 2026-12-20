@@ -52,13 +52,13 @@ GRIDLOCK is a deterministic, client-side educational traffic simulation built ar
 - **Restart this scenario**, with a confirmation step. It clears that scenario's prediction, splits, results, and explanation, and keeps the pilot log and the Scenario 2 unlock.
 - **Saved progress.** Inputs are stored in the browser and results are recomputed on load, so a refresh does not cost a student their work.
 - **New student** button for shared computers. It starts a fresh session and clears progress, and keeps the pilot log.
-- Pilot evaluation export (JSON and CSV) with prediction accuracy, mechanism choice, causal explanations, student vs. baseline metrics, and an `attempt` number per session and scenario, so retries are distinguishable from first tries.
+- Pilot evaluation export (JSON and CSV) with prediction accuracy, mechanism choice, causal explanations, student vs. baseline metrics, per-step time spent, and an `attempt` number per session and scenario, so retries are distinguishable from first tries.
 
 ## Using It in a Classroom
 
 Each student works through Sector 1 and then Sector 2 independently, without verbal hints. Everything runs in the browser, and nothing is sent to a server. Progress and pilot logs are stored in the browser's local storage, so a teacher exports them from the **Pilot Log** panel. On a shared computer, press **New student** between students so each gets a separate session.
 
-<!-- TODO: time one full Sector 1 + Sector 2 run end to end and add the estimate here (e.g. "about 10 minutes per student"). Needed for classroom planning. -->
+<!-- TODO: fill in the time estimate from pilot exports once sessions are collected. Each `PilotLogEntry` records `timeSpentMs` per learning-loop step (diagnose, predict, intervene, explain), so the CSV/JSON export gives per-student totals directly. Needed for classroom planning. -->
 
 ## Evaluation
 
@@ -71,6 +71,7 @@ GRIDLOCK separates **learning outcomes** from **system outcomes** so that slider
 - The student's own causal explanation (`explanationText`)
 - Unseen transfer result on Scenario 2 (`transferPassed`)
 - Attempt number (`attempt`)
+- Wall-clock time per learning-loop step (`timeSpentMs`: diagnose, predict, intervene, explain)
 
 **Coding the explanation text.** Student explanations in `explanationText` are coded using the causal-reasoning levels from systems-thinking studies: descriptive, relational, linear causal, and multicomponent (Szozda et al., 2023). Prior work found mostly descriptive-to-linear reasoning and no multicomponent reasoning in baseline maps, so the share of explanations that name the full chain (narrow link, then queue, then spillback, then upstream blockage) is a meaningful pilot measure.
 

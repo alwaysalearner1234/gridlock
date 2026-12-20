@@ -1,6 +1,28 @@
 import React from 'react';
 import { Download, Trash2, X } from 'lucide-react';
-import type { PilotLogEntry } from '../sim/types';
+import type { LearningStep, PilotLogEntry, StepDurations } from '../sim/types';
+
+const TIME_COLUMNS: { key: LearningStep; header: string }[] = [
+  { key: 'diagnose', header: 'timeSpent_diagnoseMs' },
+  { key: 'predict', header: 'timeSpent_predictMs' },
+  { key: 'intervene', header: 'timeSpent_interveneMs' },
+  { key: 'explain', header: 'timeSpent_explainMs' },
+];
+
+function totalTimeMs(durations: StepDurations | undefined): number | null {
+  if (!durations) return null;
+  const total = Object.values(durations).reduce<number>(
+    (sum, v) => sum + (typeof v === 'number' ? v : 0),
+    0,
+  );
+  return total > 0 ? total : null;
+}
+
+function formatDuration(ms: number | null): string {
+  if (ms === null) return '—';
+  const minutes = ms / 60000;
+  return minutes >= 10 ? `${minutes.toFixed(0)}m` : `${minutes.toFixed(1)}m`;
+}
 
 interface PilotExportProps {
   isOpen: boolean;
@@ -23,6 +45,8 @@ export function buildPilotCsv(logs: PilotLogEntry[]): string {
     'timestamp',
     'scenarioId',
     'attempt',
+    'timeSpent_totalMs',
+    ...TIME_COLUMNS.map((c) => c.header),
     'predictedBottleneck',
     'predictionCorrect',
     'mechanismChoice',
@@ -44,6 +68,8 @@ export function buildPilotCsv(logs: PilotLogEntry[]): string {
       entry.timestamp,
       entry.scenarioId,
       entry.attempt ?? 1,
+      totalTimeMs(entry.timeSpentMs) ?? '',
+      ...TIME_COLUMNS.map((c) => entry.timeSpentMs?.[c.key] ?? ''),
       entry.predictedBottleneck,
       entry.predictionCorrect,
       entry.mechanismChoice,
@@ -171,6 +197,7 @@ export const PilotExport: React.FC<PilotExportProps> = ({
                         <th className="py-2.5 px-3">Prediction</th>
                         <th className="py-2.5 px-3">Mechanism</th>
                         <th className="py-2.5 px-3">Transfer</th>
+                        <th className="py-2.5 px-3">Time</th>
                         <th className="py-2.5 px-3">Causal Explanation</th>
                       </tr>
                     </thead>
@@ -210,6 +237,9 @@ export const PilotExport: React.FC<PilotExportProps> = ({
                             >
                               {entry.transferPassed ? 'Passed' : 'Pending'}
                             </span>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-slate-900 whitespace-nowrap">
+                            {formatDuration(totalTimeMs(entry.timeSpentMs))}
                           </td>
                           <td className="py-2.5 px-3 text-slate-700 max-w-xs truncate">
                             {entry.explanationText}

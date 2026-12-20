@@ -87,6 +87,12 @@ export interface ScenarioConfig {
   closedEdgeIds?: string[];
 }
 
+/** Learning-loop steps tracked for wall-clock time per attempt. */
+export type LearningStep = 'diagnose' | 'predict' | 'intervene' | 'explain';
+
+/** Milliseconds spent in each learning-loop step (absent in older logs). */
+export type StepDurations = Partial<Record<LearningStep, number>>;
+
 export interface PilotLogEntry {
   sessionId: string;
   scenarioId: string;
@@ -99,6 +105,8 @@ export interface PilotLogEntry {
   transferPassed: boolean;
   /** 1-based attempt number for this session + scenario (absent in older logs). */
   attempt?: number;
+  /** Wall-clock milliseconds per learning-loop step for this attempt (absent in older logs). */
+  timeSpentMs?: StepDurations;
   timestamp: string;
 }
 

@@ -18,7 +18,13 @@ import { SCENARIO_1 } from './scenarios/scenario1';
 import { SCENARIO_2 } from './scenarios/scenario2';
 import { runSimulation } from './sim/engine';
 import { compareSimMetrics } from './sim/metrics';
-import type { PilotLogEntry, ScenarioConfig, SimulationResult } from './sim/types';
+import type {
+  LearningStep,
+  PilotLogEntry,
+  ScenarioConfig,
+  SimulationResult,
+  StepDurations,
+} from './sim/types';
 
 const PILOT_STORAGE_KEY = 'gridlock_pilot_logs_v1';
 const SESSION_STORAGE_KEY = 'gridlock_session_id_v1';
@@ -36,6 +42,46 @@ interface ScenarioState {
   hasRun: boolean;
   studentResult: SimulationResult | null;
   explanationText: string;
+  /** Accumulated wall-clock ms per learning-loop step for the current attempt. */
+  timeSpentMs: StepDurations;
+  /** Step currently being timed. Session-only; reset on reload and scenario switch. */
+  openStep: { step: number; at: number } | null;
+}
+
+const STEP_BUCKETS: Record<number, LearningStep> = {
+  1: 'diagnose',
+  2: 'predict',
+  3: 'intervene',
+  4: 'explain',
+};
+
+function bucketForStep(step: number): LearningStep {
+  return STEP_BUCKETS[step] ?? 'diagnose';
+}
+
+function sanitizeStepDurations(value: unknown): StepDurations {
+  if (!value || typeof value !== 'object') return {};
+  const out: StepDurations = {};
+  for (const key of ['diagnose', 'predict', 'intervene', 'explain'] as const) {
+    const v = (value as Record<string, unknown>)[key];
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) out[key] = v;
+  }
+  return out;
+}
+
+/** Bank the elapsed time of the open step into timeSpentMs and close it. */
+function bankOpenStep(st: ScenarioState, now: number): ScenarioState {
+  if (!st.openStep) return st;
+  const bucket = bucketForStep(st.openStep.step);
+  const elapsed = Math.max(0, now - st.openStep.at);
+  return {
+    ...st,
+    timeSpentMs: {
+      ...st.timeSpentMs,
+      [bucket]: (st.timeSpentMs[bucket] ?? 0) + elapsed,
+    },
+    openStep: null,
+  };
 }
 
 function getOrCreateSessionId(): string {
@@ -73,6 +119,7 @@ interface SavedScenarioState {
   prediction: { roadId: string; mechanismChoice: string } | null;
   hasRun: boolean;
   explanationText: string;
+  timeSpentMs?: StepDurations;
 }
 
 interface SavedProgress {
@@ -116,6 +163,8 @@ function restoreScenarioState(
     studentResult: hasRun ? runSimulation(scenario, splits) : null,
     explanationText:
       typeof saved.explanationText === 'string' ? saved.explanationText : '',
+    timeSpentMs: sanitizeStepDurations(saved.timeSpentMs),
+    openStep: null,
   };
 }
 
@@ -155,6 +204,8 @@ function createInitialScenarioState(scenario: ScenarioConfig): ScenarioState {
     hasRun: false,
     studentResult: null,
     explanationText: '',
+    timeSpentMs: {},
+    openStep: null,
   };
 }
 
@@ -224,6 +275,7 @@ export default function App() {
         prediction: st.prediction,
         hasRun: st.hasRun,
         explanationText: st.explanationText,
+        timeSpentMs: st.timeSpentMs,
       });
       const payload: SavedProgress = {
         sessionId,
@@ -282,6 +334,26 @@ export default function App() {
     : !activeState.hasRun || !comparison?.studentSolved
       ? 3
       : 4;
+
+  // Track wall-clock time per learning-loop step. When the derived step (or
+  // active scenario) changes, bank the elapsed time of the previously open
+  // step and start timing the new one. Accumulated durations persist with the
+  // rest of the progress; the in-flight step restarts on reload.
+  useEffect(() => {
+    const now = Date.now();
+    setStates((prev) => {
+      const st = prev[activeScenarioId];
+      if (st.openStep?.step === currentStep) return prev;
+      const banked = bankOpenStep(st, now);
+      return {
+        ...prev,
+        [activeScenarioId]: {
+          ...banked,
+          openStep: { step: currentStep, at: now },
+        },
+      };
+    });
+  }, [currentStep, activeScenarioId]);
 
   const handleSelectRoadOnMap = (edgeId: string) => {
     setStates((prev) => ({
@@ -364,6 +436,15 @@ export default function App() {
       baselineResult.metrics,
     );
 
+    // Close out the in-flight step so the logged durations cover up to submit.
+    const now = Date.now();
+    const timeSpentMs: StepDurations = { ...activeState.timeSpentMs };
+    if (activeState.openStep) {
+      const bucket = bucketForStep(activeState.openStep.step);
+      timeSpentMs[bucket] =
+        (timeSpentMs[bucket] ?? 0) + Math.max(0, now - activeState.openStep.at);
+    }
+
     const entry: PilotLogEntry = {
       sessionId,
       scenarioId: scenario.id,
@@ -379,6 +460,7 @@ export default function App() {
         pilotLogs.filter(
           (l) => l.sessionId === sessionId && l.scenarioId === scenario.id,
         ).length + 1,
+      timeSpentMs,
       timestamp: new Date().toISOString(),
     };
 
@@ -441,6 +523,11 @@ export default function App() {
 
   const handleSwitchScenario = (id: 'scenario-1' | 'scenario-2') => {
     if (id === 'scenario-2' && !scenario2Unlocked) return;
+    const now = Date.now();
+    setStates((prev) => ({
+      ...prev,
+      [activeScenarioId]: bankOpenStep(prev[activeScenarioId], now),
+    }));
     setConfirmRestart(false);
     setIsPlaying(false);
     setActiveScenarioId(id);
