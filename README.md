@@ -106,9 +106,11 @@ Reference benchmarks from the deterministic engine:
 
 ## Running Locally
 
+Use either npm or Bun.
+
 ```bash
-npm install --legacy-peer-deps
-npm run dev
+npm install        # or: bun install
+npm run dev        # or: bun run dev
 ```
 
 The app runs at `http://localhost:3000`.
@@ -116,9 +118,9 @@ The app runs at `http://localhost:3000`.
 Tests, typecheck, and production build:
 
 ```bash
-npm test
-npm run lint
-npm run build
+npm run test       # or: bun run test (not `bun test`, which skips Vitest)
+npm run lint       # or: bun run lint
+npm run build      # or: bun run build
 ```
 
 ## Architecture

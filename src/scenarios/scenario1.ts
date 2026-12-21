@@ -4,7 +4,7 @@ export const SCENARIO_1: ScenarioConfig = {
   id: 'scenario-1',
   name: 'Sector 1: Central Corridor',
   description:
-    'An AI Teaching Baseline prioritizes the main north-central avenue, overlooking a narrow downstream bridge (R2). Diagnose the structural bottleneck and rebalance signal splits so spillback never reaches J1.',
+    'An AI Teaching Baseline prioritizes the main north-central avenue. Diagnose the structural bottleneck and rebalance signal splits so spillback never reaches J1.',
   hintsEnabled: true,
   totalTicks: 40,
   seed: 20261228,

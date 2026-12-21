@@ -79,7 +79,7 @@ export const ExplainModal: React.FC<ExplainModalProps> = ({
               rows={4}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Example: Metering J2 below 4 cars/tick kept R2 under its max queue of 6, while shifting J1 sent excess north demand onto the R4-R6 bypass so R1 never backed up into J1."
+              placeholder="Describe what went wrong, what caused it, and how your changes affected traffic."
               className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-700 focus:outline-none"
             />
             <div className="flex items-center justify-between text-xs text-slate-500 font-mono tabular-nums">
